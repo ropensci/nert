@@ -43,15 +43,29 @@
   return(tryCatch(
     terra::rast(full_url, opts = opts),
     error = function(e) {
+      # GDAL is not retried on 401, so a rejected key gets its own message.
+      if (grepl("HTTP response code: 401", conditionMessage(e), fixed = TRUE)) {
+        cli::cli_abort(
+          c(
+            "TERN rejected your API key (HTTP 401 Unauthorized).",
+            "i" = "TERN API keys can expire or be revoked. Check that the key
+              is still listed in your TERN account; if not, create a new one
+              and store it as {.envvar TERN_API_KEY} (see {.fn get_key})."
+          ),
+          class = c("nert_auth_error", "nert_read_error"),
+          parent = e,
+          call = NULL
+        )
+      }
       msg <- "Could not read the file from TERN."
       if (max_tries > 1L) {
-        msg2 <- c(
+        msg <- c(
           msg,
           "i" = "Busy and server-error responses were retried up to
             {max_tries - 1L} time{?s}."
         )
       }
-      cli::cli_abort(msg2)
+      cli::cli_abort(msg, class = "nert_read_error", parent = e, call = NULL)
     }
   ))
 }

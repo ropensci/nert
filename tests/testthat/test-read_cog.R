@@ -86,6 +86,50 @@ test_that(".read_cog opens the file once and reports a failure", {
   expect_identical(attempts, 1L)
 })
 
+test_that(".read_cog keeps the GDAL error as the parent condition", {
+  testthat::local_mocked_bindings(
+    rast = function(x, ...) stop("HTTP response code: 503"),
+    .package = "terra"
+  )
+  err <- expect_error(
+    .read_cog("/vsicurl/https://example", max_tries = 3L, initial_delay = 0L),
+    class = "nert_read_error"
+  )
+  expect_match(conditionMessage(err$parent), "HTTP response code: 503")
+})
+
+test_that(".read_cog reports a failure when max_tries is 1", {
+  testthat::local_mocked_bindings(
+    rast = function(x, ...) stop("file does not exist"),
+    .package = "terra"
+  )
+  err <- expect_error(
+    .read_cog("/vsicurl/https://example", max_tries = 1L, initial_delay = 0L),
+    "Could not read the file from TERN",
+    class = "nert_read_error"
+  )
+  expect_no_match(conditionMessage(err), "retried")
+})
+
+test_that(".read_cog reports a rejected API key on HTTP 401", {
+  testthat::local_mocked_bindings(
+    rast = function(x, ...) {
+      stop(
+        "[rast] cannot open this file as a SpatRaster: x\n",
+        "(GDAL) HTTP response code: 401"
+      )
+    },
+    .package = "terra"
+  )
+  err <- expect_error(
+    .read_cog("/vsicurl/https://example", max_tries = 3L, initial_delay = 0L),
+    "rejected your API key",
+    class = "nert_auth_error"
+  )
+  expect_s3_class(err, "nert_read_error")
+  expect_no_match(conditionMessage(err), "retried")
+})
+
 test_that(".read_cog validates max_tries and initial_delay", {
   expect_error(
     .read_cog("u", max_tries = 0L, initial_delay = 1L),
